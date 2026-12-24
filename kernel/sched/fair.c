@@ -240,6 +240,7 @@ static inline void update_load_set(struct load_weight *lw, unsigned long w)
 	lw->inv_weight = 0;
 }
 
+#ifndef CONFIG_SCHED_BORE
 /*
  * Increase the granularity value when there are more CPUs,
  * because with more CPUs the 'effective latency' as visible
@@ -269,6 +270,7 @@ static unsigned int get_update_sysctl_factor(void)
 
 	return factor;
 }
+#endif /* !CONFIG_SCHED_BORE */
 
 #ifdef CONFIG_SCHED_BORE
 static void update_sysctl(void) {
