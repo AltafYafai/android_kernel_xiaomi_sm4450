@@ -95,6 +95,9 @@
 #include "../workqueue_internal.h"
 #include "../../io_uring/io-wq.h"
 #include "../smpboot.h"
+#ifdef CONFIG_SCHED_BORE
+#include <linux/sched/bore.h>
+#endif /* CONFIG_SCHED_BORE */
 
 #include <trace/hooks/sched.h>
 #include <trace/hooks/cgroup.h>
@@ -1349,6 +1352,36 @@ int tg_nop(struct task_group *tg, void *data)
 }
 #endif
 
+#ifdef CONFIG_SCHED_BORE
+void set_load_weight(struct task_struct *p, bool update_load)
+{
+	int prio = effective_prio_bore(p);
+	struct load_weight *load = &p->se.load;
+	struct load_weight lw;
+
+	/*
+	 * SCHED_IDLE tasks get minimal weight:
+	 */
+	if (task_has_idle_policy(p)) {
+		load->weight = scale_load(WEIGHT_IDLEPRIO);
+		load->inv_weight = WMULT_IDLEPRIO;
+		return;
+	}
+
+	/*
+	 * SCHED_OTHER tasks have to update their load when changing their
+	 * weight
+	 */
+	load_weight_of_prio_bore(prio, &lw);
+	if (update_load && p->sched_class == &fair_sched_class) {
+		reweight_entity(cfs_rq_of(&p->se), &p->se, lw.weight);
+		load->inv_weight = lw.inv_weight;
+	} else {
+		load->weight = lw.weight;
+		load->inv_weight = lw.inv_weight;
+	}
+}
+#else /* !CONFIG_SCHED_BORE */
 static void set_load_weight(struct task_struct *p, bool update_load)
 {
 	int prio = p->static_prio - MAX_RT_PRIO;
@@ -1374,6 +1407,7 @@ static void set_load_weight(struct task_struct *p, bool update_load)
 		load->inv_weight = sched_prio_to_wmult[prio];
 	}
 }
+#endif /* CONFIG_SCHED_BORE */
 
 #ifdef CONFIG_UCLAMP_TASK
 /*
@@ -10247,6 +10281,10 @@ void __init sched_init(void)
 #ifdef CONFIG_SMP
 	BUG_ON(&dl_sched_class != &stop_sched_class + 1);
 #endif
+
+#ifdef CONFIG_SCHED_BORE
+	sched_init_bore();
+#endif /* CONFIG_SCHED_BORE */
 
 	wait_bit_init();
 
